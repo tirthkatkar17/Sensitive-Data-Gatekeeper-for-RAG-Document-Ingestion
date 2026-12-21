@@ -12,23 +12,23 @@ from gatekeeper.models import DetectionSpan
 _PERSON_CUE_PATTERNS: list[tuple[re.Pattern[str], float, str]] = [
     (
         re.compile(
-            r"(?m)(?:Onboarding Dossier\s*[—-]\s*|Employee Name\s*:\s*|Customer Name\s*:\s*|"
-            r"Manager\s*:\s*|Reported by\s*:\s*|Author\s*:\s*|Contact Person\s*:\s*)"
-            r"([A-Z][a-z]{1,20}(?:\s+[A-Z][a-z]{1,20}){1,2})"
+            r"(?m)(?:Onboarding Dossier[ \t]*[—-][ \t]*|Employee Name[ \t]*:[ \t]*|Customer Name[ \t]*:[ \t]*|"
+            r"Manager[ \t]*:[ \t]*|Reported by[ \t]*:[ \t]*|Author[ \t]*:[ \t]*|Contact Person[ \t]*:[ \t]*)"
+            r"([A-Z][a-z]{1,20}(?:[ \t]+[A-Z][a-z]{1,20}){1,2})"
         ),
         0.78,
         "Person name following explicit identity cue",
     ),
     (
         re.compile(
-            r"\b(?:Mr\.|Ms\.|Mrs\.|Dr\.)\s+([A-Z][a-z]{1,20}(?:\s+[A-Z][a-z]{1,20}){1,2})\b"
+            r"\b(?:Mr\.|Ms\.|Mrs\.|Dr\.)[ \t]+([A-Z][a-z]{1,20}(?:[ \t]+[A-Z][a-z]{1,20}){1,2})\b"
         ),
         0.76,
         "Person name with honorific title",
     ),
     (
         re.compile(
-            r"(?m)^Role Summary:\s+([A-Z][a-z]{1,20}\s+[A-Z][a-z]{1,20})\s+joined\b"
+            r"(?m)^Role Summary:[ \t]+([A-Z][a-z]{1,20}[ \t]+[A-Z][a-z]{1,20})[ \t]+joined\b"
         ),
         0.74,
         "Person name as grammatical subject of onboarding action",
@@ -38,15 +38,15 @@ _PERSON_CUE_PATTERNS: list[tuple[re.Pattern[str], float, str]] = [
 _ORG_CUE_PATTERNS: list[tuple[re.Pattern[str], float, str]] = [
     (
         re.compile(
-            r"(?m)(?:Vendor Settlement Note\s*[—-]\s*|Vendor\s*:\s*|Client\s*:\s*|Company\s*:\s*)"
-            r"([A-Z][A-Za-z0-9&.,'-]+(?:\s+[A-Z][A-Za-z0-9&.,'-]+){0,4})"
+            r"(?m)(?:Vendor Settlement Note[ \t]*[—-][ \t]*|Vendor[ \t]*:[ \t]*|Client[ \t]*:[ \t]*|Company[ \t]*:[ \t]*)"
+            r"([A-Z][A-Za-z0-9&.,'-]+(?:[ \t]+[A-Z][A-Za-z0-9&.,'-]+){0,4})"
         ),
         0.75,
         "Organisation name following vendor/client cue",
     ),
     (
         re.compile(
-            r"\b([A-Z][A-Za-z0-9&'-]+(?:\s+[A-Z][A-Za-z0-9&'-]+){0,3}\s+"
+            r"\b([A-Z][A-Za-z0-9&'-]+(?:[ \t]+[A-Z][A-Za-z0-9&'-]+){0,3}[ \t]+"
             r"(?:Inc\.?|Corp\.?|LLC|Ltd\.?|Pvt\.?\s+Ltd\.?|Technologies|Systems|Solutions|Group))\b"
         ),
         0.72,
@@ -54,9 +54,22 @@ _ORG_CUE_PATTERNS: list[tuple[re.Pattern[str], float, str]] = [
     ),
 ]
 
+_LOC_CUE_PATTERNS: list[tuple[re.Pattern[str], float, str]] = [
+    (
+        re.compile(
+            r"(?m)(?:Office Location|Location)[ \t]*:[ \t]*"
+            r"([A-Z][a-z]{1,30}(?:[ \t]+[A-Z][a-z]{1,30}){0,2})|"
+            r"(?:Based in|Located in)[ \t]+"
+            r"([A-Z][a-z]{1,30}(?:[ \t]+[A-Z][a-z]{1,30}){0,2})"
+        ),
+        0.76,
+        "Location following an explicit location cue",
+    ),
+]
+
 # Standalone capitalized 2-word phrase (medium-low NER-alone signal, excluding common headings)
 _STANDALONE_PERSON_RE = re.compile(
-    r"\b([A-Z][a-z]{2,16}\s+[A-Z][a-z]{2,16})\b"
+    r"\b([A-Z][a-z]{2,16}[ \t]+[A-Z][a-z]{2,16})\b"
 )
 _NON_PERSON_BIGRAMS = {
     "Platform Engineering",
@@ -171,7 +184,7 @@ class NerDetector:
             entities=["PERSON", "ORGANIZATION", "LOCATION"],
             language="en",
         )
-        mapping = {"PERSON": "PERSON", "ORGANIZATION": "ORG", "LOCATION": "LOCATION"}
+        mapping = {"PERSON": "PERSON", "ORGANIZATION": "ORG", "LOCATION": "LOC"}
         spans: list[DetectionSpan] = []
         for res in results:
             cat = mapping.get(res.entity_type, res.entity_type)
@@ -191,14 +204,21 @@ class NerDetector:
     def _detect_spacy(self, text: str) -> list[DetectionSpan]:
         doc = self._engine(text)
         spans: list[DetectionSpan] = []
+        labels = {
+            "PERSON": "PERSON",
+            "ORG": "ORG",
+            "GPE": "LOC",
+            "LOC": "LOC",
+            "FAC": "LOC",
+        }
         for ent in doc.ents:
-            if ent.label_ in ("PERSON", "ORG"):
+            if ent.label_ in labels:
                 spans.append(
                     DetectionSpan(
                         start=ent.start_char,
                         end=ent.end_char,
                         text=ent.text,
-                        category=ent.label_,
+                        category=labels[ent.label_],
                         confidence=0.72,
                         detector="ner:spacy",
                         reason=f"spaCy NER label {ent.label_}",
@@ -208,7 +228,7 @@ class NerDetector:
 
     def _detect_transformers(self, text: str) -> list[DetectionSpan]:
         results = self._engine(text)
-        mapping = {"PER": "PERSON", "ORG": "ORG"}
+        mapping = {"PER": "PERSON", "ORG": "ORG", "LOC": "LOC", "GPE": "LOC", "FAC": "LOC"}
         spans: list[DetectionSpan] = []
         for ent in results:
             group = ent.get("entity_group")
@@ -268,6 +288,26 @@ class NerDetector:
                         end=e,
                         text=val,
                         category="ORG",
+                        confidence=conf,
+                        detector="ner:contextual",
+                        reason=reason,
+                    )
+                )
+
+        for pattern, conf, reason in _LOC_CUE_PATTERNS:
+            for m in pattern.finditer(text):
+                group = 1 if m.group(1) is not None else 2
+                s, e = m.start(group), m.end(group)
+                val = m.group(group).strip()
+                if not val or _overlaps(s, e):
+                    continue
+                occupied.append((s, e))
+                spans.append(
+                    DetectionSpan(
+                        start=s,
+                        end=e,
+                        text=val,
+                        category="LOC",
                         confidence=conf,
                         detector="ner:contextual",
                         reason=reason,
