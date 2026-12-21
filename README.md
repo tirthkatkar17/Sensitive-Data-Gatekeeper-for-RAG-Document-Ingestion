@@ -28,9 +28,13 @@ Upload → Parse (txt/md/pdf/docx) → Document Scan → Policy Decision (allow 
   - Layer 2 NER for `PERSON`, `ORG`, and `LOC`, with optional Presidio, spaCy, and Transformers adapters plus deterministic contextual fallback: [src/gatekeeper/detectors/ner.py](src/gatekeeper/detectors/ner.py)
   - Confidence fusion with the rules detector: [src/gatekeeper/detectors/fusion.py](src/gatekeeper/detectors/fusion.py)
   - Document scan, typed/coreference-preserving redaction, chunking, chunk re-scan, and an in-memory quarantine review queue: [src/gatekeeper/ingestion.py](src/gatekeeper/ingestion.py)
+- **Week 4 — Initial API and vector-store integration**:
+  - PostgreSQL/pgvector persistence and SQL-level clearance filtering: [src/gatekeeper/storage.py](src/gatekeeper/storage.py)
+  - Lazy sentence-transformer embeddings: [src/gatekeeper/embeddings.py](src/gatekeeper/embeddings.py)
+  - FastAPI upload, query, and restricted quarantine review endpoints: [src/gatekeeper/api.py](src/gatekeeper/api.py)
+  - Local PostgreSQL + API services: [docker-compose.yml](docker-compose.yml)
 
 ### Upcoming Milestones
-- **Week 4**: PostgreSQL + `pgvector` store with clearance ACL filtering, `sentence-transformers` embeddings, FastAPI ingestion/query/review endpoints, Docker Compose.
 - **Week 5**: Canary-token adversarial attack suite, QA utility benchmark (before vs. after redaction), hash-chained append-only audit log, Streamlit review-queue & chat demo UI.
 - **Week 6**: GitHub Actions CI, benchmark tables, demo walkthrough.
 
@@ -79,4 +83,45 @@ else:
     chunks = []
 ```
 
-Only store chunks from a `ready` result. The quarantine queue is in-memory for this milestone; its pending items include the source text and must be restricted to authorized reviewers. Persistent storage, API endpoints, embeddings, and retrieval are not implemented yet.
+Only store chunks from a `ready` result. The Week 3 quarantine queue is in-memory; its pending items include the source text and must be restricted to authorized reviewers. The Week 4 API below persists approved chunks and adds embedding-based retrieval.
+
+### Start the Week 4 API and vector store
+
+The API persists only `ready` redacted chunks. Search clearance is derived from the caller's API key and applied in the PostgreSQL vector query, not after retrieval. Configure keys as a JSON object mapping token strings to their maximum clearance; never commit real tokens or production database passwords.
+
+```powershell
+# Configure a local reviewer and a lower-clearance caller (use unique secrets)
+$env:POSTGRES_PASSWORD = "replace-with-a-local-password"
+$env:GATEKEEPER_API_KEYS = '{"local-admin":"restricted","local-reader":"public"}'
+
+docker compose up --build
+```
+
+The first request that embeds text downloads the configured model and can take time:
+`sentence-transformers/all-MiniLM-L6-v2` (384 dimensions). The model is cached in a Docker volume. The API is at `http://localhost:8000`; interactive OpenAPI docs are at `http://localhost:8000/docs`.
+
+```powershell
+# Upload a document as public (only redacted chunks are stored)
+curl.exe -X POST "http://localhost:8000/documents" `
+  -H "X-API-Key: local-reader" `
+  -F "clearance=public" `
+  -F "file=@data/synthetic/docs/public_release_01.md"
+
+# Retrieve only content at or below the API key's clearance
+curl.exe -X POST "http://localhost:8000/query" `
+  -H "Content-Type: application/json" `
+  -H "X-API-Key: local-reader" `
+  -d '{"query":"What is the release about?","top_k":5}'
+
+# List/review quarantined documents (restricted key only)
+curl.exe "http://localhost:8000/quarantine" -H "X-API-Key: local-admin"
+```
+
+With `GATEKEEPER_API_KEYS` unset, requests have public query clearance, but uploads and quarantine review are unavailable. The Week 3 review queue remains in-memory, so pending reviews are lost when the API restarts; documents and ready chunks are persisted in PostgreSQL. The Compose database password default is for local development only—set `POSTGRES_PASSWORD` to a unique secret before use.
+
+Run the test suite with:
+
+```powershell
+python -m pip install -e ".[dev]"
+python -m pytest
+```
