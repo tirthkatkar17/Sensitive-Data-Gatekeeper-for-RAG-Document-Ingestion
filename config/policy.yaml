@@ -117,12 +117,20 @@ categories:
     min_clearance: confidential
 
   PERSON:
-    description: "Person name (detected by NER layer in Week 3)"
+    description: "Person name, redacted with a stable per-document token"
     action_high: redact
     action_medium: quarantine
     action_low: allow
-    placeholder: "[PERSON]"
+    placeholder: "[PERSON_1]"
     min_clearance: internal
+
+  LOC:
+    description: "Geographic location or facility detected by the NER layer"
+    action_high: redact
+    action_medium: quarantine
+    action_low: allow
+    placeholder: "[REDACTED:LOC]"
+    min_clearance: confidential
 
   ORG:
     description: "Organisation name (detected by NER layer in Week 3)"

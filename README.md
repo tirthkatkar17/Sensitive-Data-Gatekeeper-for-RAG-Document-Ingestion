@@ -24,25 +24,59 @@ Upload → Parse (txt/md/pdf/docx) → Document Scan → Policy Decision (allow 
   - Layer 1 rules engine with context confidence boosting and overlap resolution: [src/gatekeeper/detectors/rules.py](src/gatekeeper/detectors/rules.py)
   - Multi-format parser (`PyMuPDF`, `python-docx`, UTF-8 text/config): [src/gatekeeper/parsers/document_parser.py](src/gatekeeper/parsers/document_parser.py)
   - Exact span-level Precision / Recall / F1 evaluator: [src/gatekeeper/eval/span_eval.py](src/gatekeeper/eval/span_eval.py)
+- **Week 3 — Initial NER and ingestion pipeline**:
+  - Layer 2 NER for `PERSON`, `ORG`, and `LOC`, with optional Presidio, spaCy, and Transformers adapters plus deterministic contextual fallback: [src/gatekeeper/detectors/ner.py](src/gatekeeper/detectors/ner.py)
+  - Confidence fusion with the rules detector: [src/gatekeeper/detectors/fusion.py](src/gatekeeper/detectors/fusion.py)
+  - Document scan, typed/coreference-preserving redaction, chunking, chunk re-scan, and an in-memory quarantine review queue: [src/gatekeeper/ingestion.py](src/gatekeeper/ingestion.py)
 
 ### Upcoming Milestones
-- **Week 3**: NER layer (Presidio / spaCy / transformer NER), confidence fusion, consistent typed redaction (`[REDACTED:CREDIT_CARD]`, `[PERSON_1]`), chunking + boundary re-scan, quarantine queue.
 - **Week 4**: PostgreSQL + `pgvector` store with clearance ACL filtering, `sentence-transformers` embeddings, FastAPI ingestion/query/review endpoints, Docker Compose.
 - **Week 5**: Canary-token adversarial attack suite, QA utility benchmark (before vs. after redaction), hash-chained append-only audit log, Streamlit review-queue & chat demo UI.
 - **Week 6**: GitHub Actions CI, benchmark tables, demo walkthrough.
 
 ---
 
-## Quickstart (Weeks 1–2)
+## Quickstart
 
 ```powershell
+python -m pip install -e ".[dev]"
+
 # Generate the 55-document synthetic corpus (no real personal data)
-$env:PYTHONPATH = "src"
 python scripts/generate_dataset.py
 
 # Run span-level evaluation on Layer 1 rules
 python scripts/evaluate_rules.py
 
 # Run test suite
-pytest
+python -m pytest
 ```
+
+### Week 3 ingestion API
+
+```python
+from gatekeeper.ingestion import IngestionPipeline
+from gatekeeper.models import QuarantineStatus
+from gatekeeper.parsers.document_parser import parse_file
+
+pipeline = IngestionPipeline()
+result = pipeline.ingest(parse_file("data/synthetic/docs/hr_onboarding_01.txt"))
+
+if result.disposition == "ready":
+    chunks = result.chunks
+elif result.quarantine_item_id:
+    item = next(
+        review
+        for review in pipeline.pending_reviews()
+        if review.item_id == result.quarantine_item_id
+    )
+    reviewed = pipeline.review(
+        item.item_id,
+        QuarantineStatus.APPROVED_REDACT,
+        reviewer="reviewer-1",
+    )
+    chunks = reviewed.chunks
+else:
+    chunks = []
+```
+
+Only store chunks from a `ready` result. The quarantine queue is in-memory for this milestone; its pending items include the source text and must be restricted to authorized reviewers. Persistent storage, API endpoints, embeddings, and retrieval are not implemented yet.

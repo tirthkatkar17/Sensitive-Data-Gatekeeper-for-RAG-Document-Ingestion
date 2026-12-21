@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from gatekeeper.models import ClearanceLevel, PolicyAction
 
@@ -17,6 +17,12 @@ class ThresholdsConfig(BaseModel):
 class ChunkingConfig(BaseModel):
     chunk_size_chars: int = Field(default=800, gt=0)
     chunk_overlap_chars: int = Field(default=150, ge=0)
+
+    @model_validator(mode="after")
+    def validate_overlap(self) -> ChunkingConfig:
+        if self.chunk_overlap_chars >= self.chunk_size_chars:
+            raise ValueError("chunk_overlap_chars must be smaller than chunk_size_chars")
+        return self
 
 
 class CategoryPolicy(BaseModel):
