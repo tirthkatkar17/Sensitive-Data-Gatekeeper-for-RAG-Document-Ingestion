@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from gatekeeper.api import create_app
+from gatekeeper.development import HashingEmbedder, InMemoryVectorStore
 from gatekeeper.models import ClearanceLevel, QuarantineStatus
 
 
@@ -159,3 +160,38 @@ def test_quarantine_review_requires_restricted_key_and_never_returns_raw_text():
     assert reviewed.status_code == 200
     assert reviewed.json()["disposition"] == "ready"
     assert len(store.documents) == 1
+
+
+def test_local_memory_backends_support_upload_and_clearance_filtered_query():
+    store = InMemoryVectorStore()
+    app = create_app(
+        vector_store=store,
+        embedder=HashingEmbedder(),
+        api_keys={
+            "reader": ClearanceLevel.PUBLIC,
+            "restricted": ClearanceLevel.RESTRICTED,
+        },
+    )
+    with TestClient(app) as client:
+        uploaded = client.post(
+            "/documents",
+            headers={"X-API-Key": "reader"},
+            data={"clearance": "public"},
+            files={
+                "file": (
+                    "release.txt",
+                    b"Public release about vector retrieval.",
+                    "text/plain",
+                )
+            },
+        )
+        queried = client.post(
+            "/query",
+            headers={"X-API-Key": "reader"},
+            json={"query": "vector retrieval", "top_k": 3},
+        )
+
+    assert uploaded.status_code == 200
+    assert uploaded.json()["disposition"] == "ready"
+    assert queried.status_code == 200
+    assert queried.json()["results"][0]["text"].startswith("Public release")

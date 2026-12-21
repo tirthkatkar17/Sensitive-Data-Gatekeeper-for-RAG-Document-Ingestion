@@ -97,8 +97,24 @@ $env:GATEKEEPER_API_KEYS = '{"local-admin":"restricted","local-reader":"public"}
 docker compose up --build
 ```
 
+PostgreSQL is published on host port `5433` by default to avoid conflicts with a local PostgreSQL service; override it with `POSTGRES_HOST_PORT` if needed.
+
 The first request that embeds text downloads the configured model and can take time:
 `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions). The model is cached in a Docker volume. The API is at `http://localhost:8000`; interactive OpenAPI docs are at `http://localhost:8000/docs`.
+
+#### Run locally with FastAPI/Uvicorn (no Docker)
+
+For development or when Docker is unavailable, choose the explicitly non-persistent in-memory store and deterministic feature-hashing embeddings. This starts the upload, query, and review routes without PostgreSQL or model downloads:
+
+```powershell
+python -m pip install -e ".[dev]"
+$env:GATEKEEPER_STORAGE = "memory"
+$env:EMBEDDING_BACKEND = "hashing"
+$env:GATEKEEPER_API_KEYS = '{"local-admin":"restricted","local-reader":"public"}'
+python -m uvicorn gatekeeper.api:app --host 127.0.0.1 --port 8000
+```
+
+In this mode, both documents and embeddings are held only in process memory and disappear when Uvicorn exits. Feature hashing is for local smoke tests only; use the PostgreSQL + sentence-transformers setup for persistent vector search and deployments.
 
 ```powershell
 # Upload a document as public (only redacted chunks are stored)

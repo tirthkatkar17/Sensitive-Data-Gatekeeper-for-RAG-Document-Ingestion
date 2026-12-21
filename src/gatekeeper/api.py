@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.engine import URL
 
 from gatekeeper.detectors.fusion import FusionDetector
+from gatekeeper.development import HashingEmbedder, InMemoryVectorStore
 from gatekeeper.embeddings import Embedder, SentenceTransformerEmbedder
 from gatekeeper.ingestion import IngestionPipeline
 from gatekeeper.models import (
@@ -117,6 +118,9 @@ def create_app(
 ) -> FastAPI:
     """Create an API app; dependencies can be injected for tests and local adapters."""
     ingestion = pipeline or IngestionPipeline(detector=FusionDetector())
+    storage_backend = os.getenv("GATEKEEPER_STORAGE", "postgres").casefold()
+    embedding_backend = os.getenv("EMBEDDING_BACKEND", "sentence-transformers").casefold()
+    dimension = int(os.getenv("EMBEDDING_DIMENSION", "384"))
     database_url: str | URL = os.getenv("DATABASE_URL") or URL.create(
         "postgresql+psycopg",
         username=os.getenv("POSTGRES_USER", "gatekeeper"),
@@ -125,16 +129,28 @@ def create_app(
         port=int(os.getenv("POSTGRES_PORT", "5432")),
         database=os.getenv("POSTGRES_DB", "gatekeeper"),
     )
-    store = vector_store or PgVectorStore(
-        database_url=database_url,
-        dimension=int(os.getenv("EMBEDDING_DIMENSION", "384")),
-    )
-    text_embedder = embedder or SentenceTransformerEmbedder(
-        model_name=os.getenv(
-            "EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2"
-        ),
-        dimension=int(os.getenv("EMBEDDING_DIMENSION", "384")),
-    )
+    if vector_store is not None:
+        store = vector_store
+    elif storage_backend == "postgres":
+        store = PgVectorStore(database_url=database_url, dimension=dimension)
+    elif storage_backend == "memory":
+        store = InMemoryVectorStore(dimension=dimension)
+    else:
+        raise ValueError(f"Unsupported GATEKEEPER_STORAGE backend: {storage_backend}")
+
+    if embedder is not None:
+        text_embedder = embedder
+    elif embedding_backend == "sentence-transformers":
+        text_embedder = SentenceTransformerEmbedder(
+            model_name=os.getenv(
+                "EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2"
+            ),
+            dimension=dimension,
+        )
+    elif embedding_backend == "hashing":
+        text_embedder = HashingEmbedder(dimension=dimension)
+    else:
+        raise ValueError(f"Unsupported EMBEDDING_BACKEND: {embedding_backend}")
     configured_keys = (
         _read_api_keys(os.getenv("GATEKEEPER_API_KEYS"))
         if api_keys is None
