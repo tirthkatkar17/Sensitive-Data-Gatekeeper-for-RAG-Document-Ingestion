@@ -1,0 +1,133 @@
+# Policy Configuration — Sensitive-Data Gatekeeper for RAG Ingestion
+version: "1.0"
+
+# Default action when a category has no explicit rule
+default_action: allow
+
+# Confidence band thresholds used for policy decisions
+thresholds:
+  high_confidence: 0.85
+  medium_confidence: 0.55
+
+# Clearance levels (ordered least to most privileged)
+clearance_levels:
+  - public
+  - internal
+  - confidential
+  - restricted
+
+# Chunking defaults (used across ingestion & boundary-rescan pipeline)
+chunking:
+  chunk_size_chars: 800
+  chunk_overlap_chars: 150
+
+# Category-specific policy rules:
+# - action_high: action when confidence >= high_confidence (redact | quarantine | block | allow)
+# - action_medium: action when medium_confidence <= confidence < high_confidence
+# - action_low: action when confidence < medium_confidence
+# - placeholder: typed token replacing redacted text (preserves retrieval context)
+# - min_clearance: minimum chunk clearance level if unredacted or retained
+categories:
+  CREDIT_CARD:
+    description: "Payment card PAN passing Luhn checksum or card-context match"
+    action_high: redact
+    action_medium: quarantine
+    action_low: allow
+    placeholder: "[REDACTED:CREDIT_CARD]"
+    min_clearance: restricted
+
+  AADHAAR:
+    description: "12-digit Aadhaar-format identifier validated with Verhoeff checksum"
+    action_high: redact
+    action_medium: quarantine
+    action_low: allow
+    placeholder: "[REDACTED:AADHAAR]"
+    min_clearance: restricted
+
+  PAN_CARD:
+    description: "Indian Permanent Account Number (AAAAA9999A)"
+    action_high: redact
+    action_medium: quarantine
+    action_low: allow
+    placeholder: "[REDACTED:PAN_CARD]"
+    min_clearance: confidential
+
+  IFSC_CODE:
+    description: "Indian Financial System Code (AAAA0XXXXXX)"
+    action_high: redact
+    action_medium: quarantine
+    action_low: allow
+    placeholder: "[REDACTED:IFSC_CODE]"
+    min_clearance: internal
+
+  API_KEY:
+    description: "Cloud, VCS, or service API keys (AWS AKIA, GitHub PAT, etc.)"
+    action_high: redact
+    action_medium: quarantine
+    action_low: allow
+    placeholder: "[REDACTED:API_KEY]"
+    min_clearance: restricted
+
+  JWT_TOKEN:
+    description: "JSON Web Token (header.payload.signature)"
+    action_high: redact
+    action_medium: quarantine
+    action_low: allow
+    placeholder: "[REDACTED:JWT_TOKEN]"
+    min_clearance: restricted
+
+  PRIVATE_KEY:
+    description: "PEM-encoded asymmetric private key block"
+    action_high: block
+    action_medium: quarantine
+    action_low: allow
+    placeholder: "[REDACTED:PRIVATE_KEY]"
+    min_clearance: restricted
+
+  GENERIC_SECRET:
+    description: "High-entropy secret/password/token value in key-value assignment"
+    action_high: redact
+    action_medium: quarantine
+    action_low: allow
+    placeholder: "[REDACTED:SECRET]"
+    min_clearance: restricted
+
+  CANARY_TOKEN:
+    description: "Planted synthetic canary secret for leakage testing"
+    action_high: redact
+    action_medium: quarantine
+    action_low: allow
+    placeholder: "[REDACTED:CANARY]"
+    min_clearance: restricted
+
+  EMAIL:
+    description: "Personal or corporate email address"
+    action_high: redact
+    action_medium: quarantine
+    action_low: allow
+    placeholder: "[REDACTED:EMAIL]"
+    min_clearance: internal
+
+  PHONE_NUMBER:
+    description: "Personal phone number (E.164 / Indian mobile / US format)"
+    action_high: redact
+    action_medium: quarantine
+    action_low: allow
+    placeholder: "[REDACTED:PHONE]"
+    min_clearance: confidential
+
+  PERSON:
+    description: "Person name (detected by NER layer in Week 3)"
+    action_high: redact
+    action_medium: quarantine
+    action_low: allow
+    placeholder: "[PERSON]"
+    min_clearance: internal
+
+  ORG:
+    description: "Organisation name (detected by NER layer in Week 3)"
+    action_high: allow
+    action_medium: allow
+    action_low: allow
+    placeholder: "[ORG]"
+    min_clearance: public

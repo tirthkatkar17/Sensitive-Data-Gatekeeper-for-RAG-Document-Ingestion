@@ -1,0 +1,7 @@
+Support Ticket: SUP-24474
+Category: Invoice PDF export failure
+Parcel / Shipment ID: 4970 7964 9207
+Customer Email: davidalvarez@example.net
+Customer Phone: +1-241-497-6901
+Disputed Card Number: 5200 4188 0163 8926
+Resolution: Issued confirmation for ticket SUP-24474 regarding Invoice PDF export failure.

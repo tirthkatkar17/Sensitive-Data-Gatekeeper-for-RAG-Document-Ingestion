@@ -1,0 +1,7 @@
+Support Ticket: SUP-58840
+Category: Account MFA reset
+Parcel / Shipment ID: 149238767160
+Customer Email: josephbrennan@example.com
+Customer Phone: +1-364-306-7816
+Alternate Order Reference: 6100-4546-7688-7845
+Resolution: Issued confirmation for ticket SUP-58840 regarding Account MFA reset.

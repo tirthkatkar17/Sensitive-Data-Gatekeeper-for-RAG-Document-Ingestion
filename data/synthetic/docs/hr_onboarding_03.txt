@@ -1,0 +1,11 @@
+# Employee Onboarding Dossier — Cristian Santos
+Department: Data Infrastructure
+Office Location: Bengaluru
+Employee Portal UUID: 1a3ed13a-32e9-47cc-91a5-6d0aa0bc1382
+Work Contact Email: lrobinson@example.com
+Mobile Phone: +91-92948-50989
+KYC Aadhaar ID: 514240392747
+Tax PAN: KYZFV7129S
+Salary Bank IFSC: KKBK0CLBR7T
+Welcome Kit Courier Tracking: 158008495500
+Role Summary: Cristian Santos joined Data Infrastructure in Bengaluru to maintain CI pipelines and observability dashboards.

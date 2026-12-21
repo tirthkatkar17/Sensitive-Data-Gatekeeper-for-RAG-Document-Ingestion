@@ -1,0 +1,13 @@
+# Incident Runbook: vector-sync (eu-west-1)
+Deployed Commit SHA: 18ad5a9411fad4be42cecc9aabaf4660b93b38ce
+Trace Correlation ID: a8dde212-4cc2-4a51-a3d6-e59710a99731
+Placeholder local dev setting: password = "changeme_local_dev"
+AWS Access Key ID: AKIAYTO5F9M969F5GCL9
+GitHub Automation PAT: ghp_tdCmVJjWWiAAADaHT63UGbaTo2tgFsec6CGG
+Service JWT Token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiAidXNyXzgxMDUiLCAicm9sZSI6ICJhZG1pbiIsICJpYXQiOiAxNzMwMDAwMDAwfQ.4_v5wm86zoUiULkxPc4qId_QPbSAyJEj
+webhook_signing_secret=TPtRRrNj2gVhhhnnrInUtcGn9vaS
+Embedded PEM Header:
+-----BEGIN RSA PRIVATE KEY-----
+MIIEowIBAAKCAQEA7fakeKeyBodyForTestingOnly
+-----END RSA PRIVATE KEY-----
+Mitigation: Restart vector-sync pods in eu-west-1 and rotate credentials immediately.

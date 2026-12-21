@@ -1,0 +1,7 @@
+Support Ticket: SUP-73979
+Category: Duplicate billing charge
+Parcel / Shipment ID: 9023 7675 5963
+Customer Email: sarahcampos@example.net
+Customer Phone: +91-64746-61886
+Disputed Card Number: 4000-6188-8042-9023
+Resolution: Issued confirmation for ticket SUP-73979 regarding Duplicate billing charge.

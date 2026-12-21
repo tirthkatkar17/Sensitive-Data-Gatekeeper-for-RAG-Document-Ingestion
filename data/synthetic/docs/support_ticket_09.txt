@@ -1,0 +1,7 @@
+Support Ticket: SUP-77350
+Category: Duplicate billing charge
+Parcel / Shipment ID: 145152371130
+Customer Email: palmerjoshua@example.com
+Customer Phone: +1-831-877-5934
+Disputed Card Number: 5400-7507-5957-1545
+Resolution: Issued confirmation for ticket SUP-77350 regarding Duplicate billing charge.

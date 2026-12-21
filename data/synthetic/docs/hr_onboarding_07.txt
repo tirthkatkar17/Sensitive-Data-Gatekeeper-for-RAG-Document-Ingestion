@@ -1,0 +1,11 @@
+# Employee Onboarding Dossier — Shannon Ray
+Department: Platform Engineering
+Office Location: Pune
+Employee Portal UUID: 46ed8bce-7476-4acb-bef8-e9a16d24575e
+Work Contact Email: williamsjeremy@example.com
+Mobile Phone: +91-92005-93676
+KYC Aadhaar ID: 291011652675
+Tax PAN: EPTCY8910J
+Salary Bank IFSC: KKBK0Y8OZCY
+Welcome Kit Courier Tracking: 3636 8750 5608
+Role Summary: Shannon Ray joined Platform Engineering in Pune to maintain CI pipelines and observability dashboards.

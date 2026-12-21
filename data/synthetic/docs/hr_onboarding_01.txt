@@ -1,0 +1,11 @@
+# Employee Onboarding Dossier — Allison Hill
+Department: Platform Engineering
+Office Location: Bengaluru
+Employee Portal UUID: b321b890-1398-4bb6-b9c0-cb52f511d9cb
+Work Contact Email: donaldgarcia@example.net
+Mobile Phone: +91-90268-31067
+KYC Aadhaar ID: 388348136765
+Tax PAN: BQNAF4296H
+Salary Bank IFSC: SBIN041IBLJ
+Welcome Kit Courier Tracking: 198363942252
+Role Summary: Allison Hill joined Platform Engineering in Bengaluru to maintain CI pipelines and observability dashboards.

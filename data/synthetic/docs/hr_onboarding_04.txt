@@ -1,0 +1,11 @@
+# Employee Onboarding Dossier — Abigail Shaffer
+Department: Payments
+Office Location: Pune
+Employee Portal UUID: 3b36a45c-17ff-4134-aee5-2db9fa0d4af2
+Work Contact Email: jpeterson@example.org
+Mobile Phone: +91-67122-36852
+KYC Aadhaar ID: 2042 0762 7545
+Tax PAN: CYRHR0354B
+Salary Bank IFSC: SBIN0N78BMY
+Welcome Kit Courier Tracking: 7784 6198 9888
+Role Summary: Abigail Shaffer joined Payments in Pune to maintain CI pipelines and observability dashboards.

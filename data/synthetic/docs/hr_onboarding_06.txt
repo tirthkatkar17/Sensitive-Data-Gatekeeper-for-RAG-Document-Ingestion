@@ -1,0 +1,11 @@
+# Employee Onboarding Dossier — Monica Herrera
+Department: Payments
+Office Location: Remote
+Employee Portal UUID: 7a8cfba4-a91f-434c-9037-d16a3b73a0cc
+Work Contact Email: smiller@example.net
+Mobile Phone: +91-92864-59114
+KYC Aadhaar ID: 7986-7585-8748
+Tax PAN: TVHFP6202I
+Salary Bank IFSC: SBIN0LTEIYZ
+Welcome Kit Courier Tracking: 145424956873
+Role Summary: Monica Herrera joined Payments in Remote to maintain CI pipelines and observability dashboards.

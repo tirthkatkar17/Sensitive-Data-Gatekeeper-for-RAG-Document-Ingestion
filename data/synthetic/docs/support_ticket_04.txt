@@ -1,0 +1,7 @@
+Support Ticket: SUP-62858
+Category: Duplicate billing charge
+Parcel / Shipment ID: 145043970405
+Customer Email: jenniferross@example.net
+Customer Phone: +1-819-833-5990
+Alternate Order Reference: 6100-5643-8883-7571
+Resolution: Issued confirmation for ticket SUP-62858 regarding Duplicate billing charge.

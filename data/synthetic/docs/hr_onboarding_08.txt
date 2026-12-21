@@ -1,0 +1,11 @@
+# Employee Onboarding Dossier — Dr. Sharon James
+Department: Payments
+Office Location: Bengaluru
+Employee Portal UUID: dd1fadb6-bf4c-4876-a53e-47c9a5757544
+Work Contact Email: xreid@example.org
+Mobile Phone: +91-85512-45247
+KYC Aadhaar ID: 9702-6354-5477
+Tax PAN: JLHAD7379W
+Salary Bank IFSC: ICIC0G0JV1V
+Welcome Kit Courier Tracking: 5233 7100 2961
+Role Summary: Dr. Sharon James joined Payments in Bengaluru to maintain CI pipelines and observability dashboards.

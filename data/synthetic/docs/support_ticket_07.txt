@@ -1,0 +1,7 @@
+Support Ticket: SUP-92913
+Category: Duplicate billing charge
+Parcel / Shipment ID: 162369695631
+Customer Email: briannasmith@example.net
+Customer Phone: +91-95976-85840
+Disputed Card Number: 4000 0161 7122 8628
+Resolution: Issued confirmation for ticket SUP-92913 regarding Duplicate billing charge.

@@ -1,0 +1,9 @@
+# Incident Runbook: auth-gateway (us-east-1)
+Deployed Commit SHA: da713af71c7e4a6562074d92b1ac6c3068fae934
+Trace Correlation ID: 6d0989f2-f7f2-4330-8f6f-ad4ee166547d
+Placeholder local dev setting: password = "changeme_local_dev"
+AWS Access Key ID: AKIA2WSPOFV177UDKTMO
+GitHub Automation PAT: ghp_xELcriLRc3uoU53bYsrERg1i8BZqzOlnZTV1
+Service JWT Token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiAidXNyXzE5MjAiLCAicm9sZSI6ICJhZG1pbiIsICJpYXQiOiAxNzMwMDAwMDAwfQ.GktGi24bm11pD6Tr0GOhbxMl3Lwk5VSs
+webhook_signing_secret=zkL/4QSrBbZYa8QNaq1u/QByxqES
+Mitigation: Restart auth-gateway pods in us-east-1 and rotate credentials immediately.

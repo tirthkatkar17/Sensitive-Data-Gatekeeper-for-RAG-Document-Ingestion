@@ -1,0 +1,11 @@
+# Employee Onboarding Dossier — Angie Henderson
+Department: Security Operations
+Office Location: Remote
+Employee Portal UUID: 5f27cd22-a969-4748-8a1e-cc5420bbfc81
+Work Contact Email: davisjesse@example.net
+Mobile Phone: +1-855-719-4258
+KYC Aadhaar ID: 4319-9954-1393
+Tax PAN: GGOCC7895E
+Salary Bank IFSC: ICIC0X8FSV8
+Welcome Kit Courier Tracking: 5736 3842 0056
+Role Summary: Angie Henderson joined Security Operations in Remote to maintain CI pipelines and observability dashboards.

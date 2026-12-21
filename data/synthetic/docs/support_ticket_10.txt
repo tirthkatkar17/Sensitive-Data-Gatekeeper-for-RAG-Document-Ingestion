@@ -1,0 +1,7 @@
+Support Ticket: SUP-38992
+Category: Duplicate billing charge
+Parcel / Shipment ID: 7327 5989 0649
+Customer Email: ambercummings@example.net
+Customer Phone: +1-829-836-4994
+Alternate Order Reference: 4900-6399-3529-8381
+Resolution: Issued confirmation for ticket SUP-38992 regarding Duplicate billing charge.
