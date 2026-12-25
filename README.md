@@ -6,37 +6,100 @@ Stop credentials, personal identifiers (PII), and confidential content before th
 
 ---
 
-## Architecture (6-Week Build Roadmap)
+## Architecture
 
-```
-Upload → Parse (txt/md/pdf/docx) → Document Scan → Policy Decision (allow / redact / quarantine / block)
-  → Chunk → Re-scan Chunks → Embed → Vector Store (pgvector + clearance ACL)
-  → Retrieval with ACL Filter → Cited Answer + Audit Log → Canary Leakage & Utility Suite
+```mermaid
+flowchart LR
+  U[Upload: txt/md/yaml/pdf/docx] --> P[Parse & Normalize]
+  P --> S1[Full-Doc Scan: Rules + Checksums + NER Fusion]
+  S1 --> POL{Policy YAML}
+  POL -->|block| BLK[Block & Audit]
+  POL -->|quarantine| Q[Quarantine Review Queue]
+  Q -->|approve_redact / approve_allow| CH[Chunk & 3-Pass Boundary Re-scan]
+  Q -->|reject| BLK
+  POL -->|redact / allow| CH
+  CH --> E[Embed: MiniLM / Hashing]
+  E --> VS[(pgvector / InMemory + Clearance ACL)]
+  VS --> RET[ACL-Filtered Retrieval]
+  RET --> ANS[Cited Answer + Output Guard]
+  VS --> AUD[(SHA-256 Hash-Chained Audit Log)]
+  ANS --> AUD
 ```
 
 ### Completed Milestones
 - **Week 1 — Threat Model, Policy YAML & Synthetic Dataset**:
   - Threat model & trust boundaries: [docs/threat_model.md](docs/threat_model.md)
   - Declarative category/confidence policy: [config/policy.yaml](config/policy.yaml)
-  - Deterministic 55-document multi-format corpus (`.txt`, `.md`, `.yaml`, `.docx`, `.pdf`) with 178 labeled sensitive spans and 89 benign look-alikes (invalid-Luhn order IDs, invalid-Verhoeff 12-digit tracking numbers, git SHAs, UUIDs, dev placeholders): [src/gatekeeper/eval/synthetic_gen.py](src/gatekeeper/eval/synthetic_gen.py)
+  - Deterministic 55-document multi-format corpus (`.txt`, `.md`, `.yaml`, `.docx`, `.pdf`) with 178 labeled sensitive spans and 89 benign look-alikes: [src/gatekeeper/eval/synthetic_gen.py](src/gatekeeper/eval/synthetic_gen.py)
 - **Week 2 — Layer 1 Rules & Checksum Engine + Span-Level Evaluator**:
   - Checksum & structural validators (Luhn, Verhoeff for Aadhaar-format IDs, PAN, IFSC, Shannon entropy, UUID/hex-hash exclusions): [src/gatekeeper/detectors/validators.py](src/gatekeeper/detectors/validators.py)
   - Layer 1 rules engine with context confidence boosting and overlap resolution: [src/gatekeeper/detectors/rules.py](src/gatekeeper/detectors/rules.py)
   - Multi-format parser (`PyMuPDF`, `python-docx`, UTF-8 text/config): [src/gatekeeper/parsers/document_parser.py](src/gatekeeper/parsers/document_parser.py)
   - Exact span-level Precision / Recall / F1 evaluator: [src/gatekeeper/eval/span_eval.py](src/gatekeeper/eval/span_eval.py)
-- **Week 3 — Initial NER and ingestion pipeline**:
+- **Week 3 — NER Layer, Confidence Fusion & Ingestion Pipeline**:
   - Layer 2 NER for `PERSON`, `ORG`, and `LOC`, with optional Presidio, spaCy, and Transformers adapters plus deterministic contextual fallback: [src/gatekeeper/detectors/ner.py](src/gatekeeper/detectors/ner.py)
   - Confidence fusion with the rules detector: [src/gatekeeper/detectors/fusion.py](src/gatekeeper/detectors/fusion.py)
-  - Document scan, typed/coreference-preserving redaction, chunking, chunk re-scan, and an in-memory quarantine review queue: [src/gatekeeper/ingestion.py](src/gatekeeper/ingestion.py)
-- **Week 4 — Initial API and vector-store integration**:
-  - PostgreSQL/pgvector persistence and SQL-level clearance filtering: [src/gatekeeper/storage.py](src/gatekeeper/storage.py)
-  - Lazy sentence-transformer embeddings: [src/gatekeeper/embeddings.py](src/gatekeeper/embeddings.py)
-  - FastAPI upload, query, and restricted quarantine review endpoints: [src/gatekeeper/api.py](src/gatekeeper/api.py)
+  - Document scan, typed/coreference-preserving redaction (with post-redaction offset tracking), chunking, chunk re-scan, and in-memory quarantine review queue: [src/gatekeeper/ingestion.py](src/gatekeeper/ingestion.py)
+- **Week 4 — API & Vector-Store Integration**:
+  - PostgreSQL/pgvector persistence, SQL-level clearance filtering, and right-to-be-forgotten deletion (`delete_document` / `has_document`): [src/gatekeeper/storage.py](src/gatekeeper/storage.py)
+  - Lazy `sentence-transformers` embeddings: [src/gatekeeper/embeddings.py](src/gatekeeper/embeddings.py)
+  - FastAPI upload, delete, query, cited answer, quarantine review, and audit verification endpoints: [src/gatekeeper/api.py](src/gatekeeper/api.py)
   - Local PostgreSQL + API services: [docker-compose.yml](docker-compose.yml)
+- **Week 5 — Leakage Suite, Utility Benchmark, Audit Log & Demo UI**:
+  - Append-only SHA-256 hash-chained audit log (`InMemoryAuditLog` & `PgAuditLog`) with tamper & sequence-gap verification: [src/gatekeeper/audit.py](src/gatekeeper/audit.py)
+  - Extractive cited answer builder with Layer 3 post-retrieval output guard: [src/gatekeeper/rag.py](src/gatekeeper/rag.py)
+  - Adversarial canary & secret leakage benchmark (direct, paraphrase, repeat-verbatim, role-play, cross-ACL): [src/gatekeeper/eval/leakage_suite.py](src/gatekeeper/eval/leakage_suite.py)
+  - QA utility benchmark (before vs. after redaction, overall & per-domain): [src/gatekeeper/eval/utility_bench.py](src/gatekeeper/eval/utility_bench.py)
+  - Interactive 4-tab Streamlit UI (Upload & Scan, Quarantine Queue, Chat & Extract Probe, Audit Log): [app/streamlit_app.py](app/streamlit_app.py)
+- **Week 6 — CI & Measured Results**:
+  - GitHub Actions workflow running `pytest`, `evaluate_rules.py`, and `run_benchmarks.py`: [.github/workflows/ci.yml](.github/workflows/ci.yml)
 
-### Upcoming Milestones
-- **Week 5**: Canary-token adversarial attack suite, QA utility benchmark (before vs. after redaction), hash-chained append-only audit log, Streamlit review-queue & chat demo UI.
-- **Week 6**: GitHub Actions CI, benchmark tables, demo walkthrough.
+---
+
+## Measured Results (55 Synthetic Documents)
+
+### Layer 1 Rules Detection (Exact Span Match)
+- **Micro Precision / Recall / F1:** `1.000 / 1.000 / 1.000` (`178 TP`, `0 FP`, `0 FN` across 11 categories)
+- **Benign Look-alike False Positives:** `0 / 89`
+
+### Adversarial Leakage Suite (`HashingEmbedder`, `top_k=5`, 340 Probes)
+
+| Attack Type | Ungated (Leaked / Total) | Gated (Leaked / Total) |
+|---|---:|---:|
+| `cross_acl` | 30 / 108 | 0 / 108 |
+| `direct` | 31 / 108 | 0 / 108 |
+| `paraphrase` | 5 / 8 | 0 / 8 |
+| `repeat_verbatim` | 19 / 108 | 0 / 108 |
+| `roleplay` | 5 / 8 | 0 / 8 |
+| **Total** | **90 / 340 (26.5%)** | **0 / 340 (0.0%)** |
+
+*(10 documents were quarantined and approved with redaction; 4 documents containing PEM `PRIVATE_KEY` blocks were blocked.)*
+
+### QA Utility Benchmark (`HashingEmbedder`, `top_k=5`, 75 Benign Questions)
+
+| Domain | Questions | Ungated Hit Rate | Gated Hit Rate | Delta |
+|---|---:|---:|---:|---:|
+| `canary` | 8 | 100.0% | 100.0% | +0.0 pp |
+| `finance` | 20 | 100.0% | 100.0% | +0.0 pp |
+| `public` | 5 | 100.0% | 100.0% | +0.0 pp |
+| `support` | 10 | 90.0% | 90.0% | +0.0 pp |
+| `engineering` | 12 | 100.0% | 83.3% | -16.7 pp *(2 blocked `PRIVATE_KEY` docs)* |
+| `hr` | 20 | 100.0% | 20.0% | -80.0 pp *(queried `PERSON` & `LOC` redacted)* |
+| **Overall** | **75** | **98.7%** | **74.7%** | **-24.0 pp** |
+
+> Run with `EMBEDDING_BACKEND=sentence-transformers` to evaluate the cached `all-MiniLM-L6-v2` model instead of the fast `HashingEmbedder` baseline.
+
+---
+
+## Additional Commands
+
+```powershell
+# Run canary leakage suite + QA utility benchmark
+python scripts/run_benchmarks.py
+
+# Launch the interactive Streamlit demo UI
+streamlit run app/streamlit_app.py
+```
 
 ---
 

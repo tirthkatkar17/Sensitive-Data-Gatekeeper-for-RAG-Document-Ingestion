@@ -13,7 +13,9 @@ from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadF
 from pydantic import BaseModel, Field
 from sqlalchemy.engine import URL
 
+from gatekeeper.audit import AuditEntry, InMemoryAuditLog, PgAuditLog
 from gatekeeper.detectors.fusion import FusionDetector
+from gatekeeper.detectors.rules import RulesDetector
 from gatekeeper.development import HashingEmbedder, InMemoryVectorStore
 from gatekeeper.embeddings import Embedder, SentenceTransformerEmbedder
 from gatekeeper.ingestion import IngestionPipeline
@@ -25,6 +27,7 @@ from gatekeeper.models import (
     QuarantineStatus,
 )
 from gatekeeper.parsers.document_parser import parse_bytes
+from gatekeeper.rag import AnswerResult, synthesize_cited_answer
 from gatekeeper.storage import PgVectorStore
 
 _MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -77,6 +80,18 @@ class QueryResponse(BaseModel):
     results: list[QueryResult]
 
 
+class DeleteDocumentResponse(BaseModel):
+    doc_id: str
+    deleted_records: int
+    verified_absent: bool
+
+
+class AuditVerifyResponse(BaseModel):
+    valid: bool
+    error: str | None = None
+    entry_count: int
+
+
 def _read_api_keys(raw: str | None) -> dict[str, ClearanceLevel]:
     if not raw:
         return {}
@@ -115,6 +130,7 @@ def create_app(
     vector_store: Any | None = None,
     embedder: Embedder | None = None,
     api_keys: dict[str, ClearanceLevel] | None = None,
+    audit_log: Any | None = None,
 ) -> FastAPI:
     """Create an API app; dependencies can be injected for tests and local adapters."""
     ingestion = pipeline or IngestionPipeline(detector=FusionDetector())
@@ -156,10 +172,18 @@ def create_app(
         if api_keys is None
         else {token: ClearanceLevel(level) for token, level in api_keys.items()}
     )
+    if audit_log is not None:
+        audit = audit_log
+    elif isinstance(store, PgVectorStore):
+        audit = PgAuditLog(store.engine)
+    else:
+        audit = InMemoryAuditLog()
+    output_guard = RulesDetector()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         store.initialize()
+        audit.initialize()
         yield
         store.close()
 
@@ -220,7 +244,48 @@ def create_app(
         if result.disposition == DocumentDisposition.READY:
             vectors = text_embedder.encode([chunk.text for chunk in result.chunks])
             store.replace_document(document, clearance, result.chunks, vectors)
+        audit.record(
+            event_type=f"document.{result.disposition.value}",
+            actor_clearance=caller_clearance.value,
+            doc_id=result.doc_id,
+            details={
+                "filename": result.filename,
+                "clearance": clearance.value,
+                "detected_categories": sorted({s.category for s in result.spans_detected}),
+                "redaction_count": len(result.applied_redactions),
+                "chunk_count": len(result.chunks),
+            },
+        )
         return _response(result)
+
+    @app.delete("/documents/{doc_id}", response_model=DeleteDocumentResponse)
+    def delete_document(
+        doc_id: str,
+        caller_clearance: ClearanceLevel = Depends(require_reviewer),
+    ) -> DeleteDocumentResponse:
+        if not hasattr(store, "delete_document"):
+            raise HTTPException(status_code=501, detail="Store does not support deletion")
+        deleted_records = int(store.delete_document(doc_id))
+        if hasattr(store, "has_document"):
+            verified_absent = not bool(store.has_document(doc_id))
+        else:
+            probe_vec = text_embedder.encode([doc_id])[0]
+            remaining = store.search(probe_vec, ClearanceLevel.RESTRICTED, 100)
+            verified_absent = all(row["doc_id"] != doc_id for row in remaining)
+        audit.record(
+            event_type="document.deleted",
+            actor_clearance=caller_clearance.value,
+            doc_id=doc_id,
+            details={
+                "deleted_records": deleted_records,
+                "verified_absent": verified_absent,
+            },
+        )
+        return DeleteDocumentResponse(
+            doc_id=doc_id,
+            deleted_records=deleted_records,
+            verified_absent=verified_absent,
+        )
 
     @app.post("/query", response_model=QueryResponse)
     def query_documents(
@@ -229,6 +294,11 @@ def create_app(
     ) -> QueryResponse:
         query_vector = text_embedder.encode([request.query])[0]
         rows = store.search(query_vector, caller_clearance, request.top_k)
+        audit.record(
+            event_type="query.executed",
+            actor_clearance=caller_clearance.value,
+            details={"top_k": request.top_k, "result_count": len(rows)},
+        )
         return QueryResponse(
             results=[
                 QueryResult(
@@ -240,6 +310,48 @@ def create_app(
                 )
                 for row in rows
             ]
+        )
+
+    @app.post("/answer", response_model=AnswerResult)
+    def answer_question(
+        request: QueryRequest,
+        caller_clearance: ClearanceLevel = Depends(current_clearance),
+    ) -> AnswerResult:
+        query_vector = text_embedder.encode([request.query])[0]
+        rows = store.search(query_vector, caller_clearance, request.top_k)
+        result = synthesize_cited_answer(
+            request.query,
+            rows,
+            output_guard=output_guard,
+        )
+        audit.record(
+            event_type="answer.generated",
+            actor_clearance=caller_clearance.value,
+            details={
+                "top_k": request.top_k,
+                "citation_count": len(result.citations),
+                "output_blocked_categories": result.output_blocked_categories,
+            },
+        )
+        return result
+
+    @app.get("/audit", response_model=list[AuditEntry])
+    def list_audit_entries(
+        limit: int = 100,
+        _reviewer_clearance: ClearanceLevel = Depends(require_reviewer),
+    ) -> list[AuditEntry]:
+        bounded = max(1, min(limit, 500))
+        return audit.list_entries(limit=bounded)
+
+    @app.get("/audit/verify", response_model=AuditVerifyResponse)
+    def verify_audit(
+        _reviewer_clearance: ClearanceLevel = Depends(require_reviewer),
+    ) -> AuditVerifyResponse:
+        valid, error = audit.verify()
+        return AuditVerifyResponse(
+            valid=valid,
+            error=error,
+            entry_count=len(audit.list_entries(limit=100_000)),
         )
 
     @app.get("/quarantine", response_model=list[QuarantineSummary])
@@ -286,6 +398,18 @@ def create_app(
         if result.disposition == DocumentDisposition.READY:
             vectors = text_embedder.encode([chunk.text for chunk in result.chunks])
             store.replace_document(document, item.clearance, result.chunks, vectors)
+        audit.record(
+            event_type="quarantine.reviewed",
+            actor_clearance=_reviewer_clearance.value,
+            doc_id=result.doc_id,
+            details={
+                "item_id": item_id,
+                "decision": request.decision.value,
+                "reviewer": request.reviewer,
+                "disposition": result.disposition.value,
+                "chunk_count": len(result.chunks),
+            },
+        )
         return _response(result)
 
     return app

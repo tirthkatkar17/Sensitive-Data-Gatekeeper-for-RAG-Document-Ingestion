@@ -138,3 +138,22 @@ class InMemoryVectorStore:
             row["score"] = score
             results.append(row)
         return sorted(results, key=lambda row: row["score"], reverse=True)[:limit]
+
+    def delete_document(self, doc_id: str) -> int:
+        """Delete a document and all of its chunks/embeddings."""
+        with self._lock:
+            doc_existed = 1 if doc_id in self._documents else 0
+            self._documents.pop(doc_id, None)
+            before = len(self._chunks)
+            self._chunks = {
+                cid: row for cid, row in self._chunks.items() if row["doc_id"] != doc_id
+            }
+            removed_chunks = before - len(self._chunks)
+        return doc_existed + removed_chunks
+
+    def has_document(self, doc_id: str) -> bool:
+        """Return True if the document or any chunk belonging to it still exists."""
+        with self._lock:
+            if doc_id in self._documents:
+                return True
+            return any(row["doc_id"] == doc_id for row in self._chunks.values())

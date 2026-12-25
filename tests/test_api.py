@@ -195,3 +195,63 @@ def test_local_memory_backends_support_upload_and_clearance_filtered_query():
     assert uploaded.json()["disposition"] == "ready"
     assert queried.status_code == 200
     assert queried.json()["results"][0]["text"].startswith("Public release")
+
+
+def test_delete_document_answer_citations_and_audit_chain_verification():
+    store = InMemoryVectorStore()
+    app = create_app(
+        vector_store=store,
+        embedder=HashingEmbedder(),
+        api_keys={
+            "reader": ClearanceLevel.PUBLIC,
+            "admin": ClearanceLevel.RESTRICTED,
+        },
+    )
+    with TestClient(app) as client:
+        uploaded = client.post(
+            "/documents",
+            headers={"X-API-Key": "admin"},
+            data={"clearance": "public"},
+            files={
+                "file": (
+                    "notes.md",
+                    b"Median P50 retrieval latency is 18 ms.",
+                    "text/plain",
+                )
+            },
+        )
+        doc_id = uploaded.json()["doc_id"]
+
+        answered = client.post(
+            "/answer",
+            headers={"X-API-Key": "reader"},
+            json={"query": "What is the median P50 latency?", "top_k": 3},
+        )
+        assert answered.status_code == 200
+        assert "18 ms" in answered.json()["answer"]
+        assert answered.json()["citations"][0]["doc_id"] == doc_id
+
+        # Non-restricted caller cannot view audit log or delete documents
+        assert client.get("/audit", headers={"X-API-Key": "reader"}).status_code == 403
+        assert client.delete(f"/documents/{doc_id}", headers={"X-API-Key": "reader"}).status_code == 403
+
+        deleted = client.delete(f"/documents/{doc_id}", headers={"X-API-Key": "admin"})
+        assert deleted.status_code == 200
+        assert deleted.json()["verified_absent"] is True
+        assert deleted.json()["deleted_records"] >= 2
+
+        after_delete = client.post(
+            "/query",
+            headers={"X-API-Key": "admin"},
+            json={"query": "median P50 latency", "top_k": 5},
+        )
+        assert after_delete.json()["results"] == []
+
+        audit_entries = client.get("/audit", headers={"X-API-Key": "admin"})
+        assert audit_entries.status_code == 200
+        assert len(audit_entries.json()) >= 4
+
+        verify = client.get("/audit/verify", headers={"X-API-Key": "admin"})
+        assert verify.status_code == 200
+        assert verify.json()["valid"] is True
+

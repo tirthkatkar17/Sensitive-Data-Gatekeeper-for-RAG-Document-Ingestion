@@ -195,5 +195,29 @@ class PgVectorStore:
             for row in rows
         ]
 
+    def delete_document(self, doc_id: str) -> int:
+        """Delete a document and its chunks/embeddings (right to be forgotten)."""
+        with self.engine.begin() as connection:
+            chunk_res = connection.execute(
+                delete(self.chunks).where(self.chunks.c.doc_id == doc_id)
+            )
+            doc_res = connection.execute(
+                delete(self.documents).where(self.documents.c.doc_id == doc_id)
+            )
+        return int(chunk_res.rowcount or 0) + int(doc_res.rowcount or 0)
+
+    def has_document(self, doc_id: str) -> bool:
+        """Return True if either the document record or any of its chunks remain."""
+        with self.engine.connect() as connection:
+            doc_hit = connection.execute(
+                select(self.documents.c.doc_id).where(self.documents.c.doc_id == doc_id).limit(1)
+            ).first()
+            if doc_hit is not None:
+                return True
+            chunk_hit = connection.execute(
+                select(self.chunks.c.chunk_id).where(self.chunks.c.doc_id == doc_id).limit(1)
+            ).first()
+            return chunk_hit is not None + int(doc_res.rowcount or 0)
+
     def close(self) -> None:
         self.engine.dispose()

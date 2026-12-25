@@ -171,7 +171,7 @@ class IngestionPipeline:
             )
 
         to_redact = [span for span in detected if actions[id(span)] == PolicyAction.REDACT]
-        working_text, applied = _redact_spans(
+        working_text, applied, applied_post_ranges = _redact_spans_with_ranges(
             document.text, to_redact, self.policy, entity_ids
         )
         redactions.extend(applied)
@@ -263,11 +263,18 @@ class IngestionPipeline:
                     redaction_status=(
                         RedactionStatus.REDACTED
                         if chunk_redactions
-                        or any(start <= redaction.start < end for redaction in applied)
+                        or any(
+                            post_start < end and start < post_end
+                            for post_start, post_end in applied_post_ranges
+                        )
                         else RedactionStatus.CLEAN
                     ),
                     redaction_count=len(chunk_redactions)
-                    + sum(1 for redaction in applied if start <= redaction.start < end),
+                    + sum(
+                        1
+                        for post_start, post_end in applied_post_ranges
+                        if post_start < end and start < post_end
+                    ),
                     rescan_findings=findings,
                 )
             )
@@ -368,12 +375,13 @@ def _chunk_ranges(length: int, chunk_size: int, overlap: int) -> list[tuple[int,
     return ranges
 
 
-def _redact_spans(
+def _redact_spans_with_ranges(
     text: str,
     spans: list[DetectionSpan],
     policy: PolicyConfig,
     entity_ids: dict[tuple[str, str], int],
-) -> tuple[str, list[RedactionApplied]]:
+) -> tuple[str, list[RedactionApplied], list[tuple[int, int]]]:
+    """Redact spans and also return each placeholder's (start, end) range in the redacted text."""
     ordered = sorted(spans, key=lambda span: (span.start, span.end))
     previous_end = 0
     replacements: list[tuple[DetectionSpan, str]] = []
@@ -410,6 +418,25 @@ def _redact_spans(
     redacted = text
     for span, placeholder in reversed(replacements):
         redacted = redacted[: span.start] + placeholder + redacted[span.end :]
+
+    post_ranges: list[tuple[int, int]] = []
+    shift = 0
+    for span, placeholder in replacements:
+        new_start = span.start + shift
+        new_end = new_start + len(placeholder)
+        post_ranges.append((new_start, new_end))
+        shift += len(placeholder) - (span.end - span.start)
+
+    return redacted, applied, post_ranges
+
+
+def _redact_spans(
+    text: str,
+    spans: list[DetectionSpan],
+    policy: PolicyConfig,
+    entity_ids: dict[tuple[str, str], int],
+) -> tuple[str, list[RedactionApplied]]:
+    redacted, applied, _ = _redact_spans_with_ranges(text, spans, policy, entity_ids)
     return redacted, applied
 
 
