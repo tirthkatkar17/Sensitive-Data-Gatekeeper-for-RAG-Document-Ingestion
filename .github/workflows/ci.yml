@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master, "week*"]
+  pull_request:
+
+jobs:
+  test-and-benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install package and dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: Run test suite
+        run: python -m pytest
+
+      - name: Run Layer 1 span-level evaluation
+        run: python scripts/evaluate_rules.py
+
+      - name: Run canary leakage and QA utility benchmarks
+        run: python scripts/run_benchmarks.py
